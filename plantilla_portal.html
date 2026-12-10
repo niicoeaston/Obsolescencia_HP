@@ -381,6 +381,23 @@ td.precio{text-align:right;white-space:nowrap}
 .precio-remate.pendiente{font-size:13px;font-weight:600;font-style:italic;color:var(--ambar);text-decoration:none}
 .vacio-tabla{padding:40px 20px;text-align:center;color:var(--tenue)}
 
+/* --- Fotos de producto (se cargan directo desde Autoplanet; si no hay foto o falla, queda el icono de siempre) --- */
+.foto-caja{display:flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:hidden;background:#fff;border:1px solid var(--borde);border-radius:var(--radio-chico)}
+.foto-caja .foto-img{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;display:block}
+.foto-caja .foto-fb{display:none;width:100%;height:100%;align-items:center;justify-content:center;color:var(--tenue)}
+.foto-caja .foto-fb svg,.foto-caja .foto-fb img{width:55%;height:55%;max-width:55%;max-height:55%;object-fit:contain}
+.foto-caja.sin-foto{background:var(--zebra)}
+.foto-caja.sin-foto .foto-img{display:none}
+.foto-caja.sin-foto .foto-fb{display:flex}
+.foto-tabla{width:58px;height:58px}
+.foto-tarjeta{width:60px;height:60px}
+.foto-linea{width:100%;height:100%}
+th.col-foto,td.foto{width:1%;padding-right:0}
+.foto-caja.panel-icono:not(.sin-foto){height:230px;border-radius:14px}
+.foto-caja.panel-icono.sin-foto{background:transparent;border:0}
+.foto-caja.panel-icono .foto-fb svg,.foto-caja.panel-icono .foto-fb img{width:auto;height:auto;max-width:70%;max-height:100%}
+.foto-caja.panel-icono .foto-fb .icono-generico{width:60%;height:60%}
+
 /* --- Tarjetas producto (móvil) --- */
 .tarjetas{display:none;flex-direction:column;gap:12px}
 @media(max-width:767px){.tarjetas{display:flex}}
@@ -610,7 +627,7 @@ td.precio{text-align:right;white-space:nowrap}
 .ms-linea{border:1px solid var(--borde);border-radius:var(--radio);padding:12px 13px}
 .ms-linea-top{display:flex;align-items:flex-start;gap:10px}
 .ms-linea-icono{
-  width:38px;height:38px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  width:56px;height:56px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
   background:var(--zebra);border-radius:var(--radio-chico);color:var(--tinta-2);
 }
 .ms-linea-icono img{max-width:28px;max-height:28px;width:auto;height:auto}
@@ -1134,6 +1151,7 @@ footer{border-top:0}
         <table>
           <thead>
             <tr>
+              <th class="col-foto"></th>
               <th>Material</th>
               <th>Texto breve del material</th>
               <th class="col-marca">Marca</th>
@@ -1364,15 +1382,24 @@ function contenidoDetalle(f){
 function tiendaCorta(f){
   return nombreDeTienda(D.tiendas[f[T]]);
 }
+/* Foto del producto: la ruta de cada material viene en D.fotos (la saca actualizar_fotos.py de la API de Autoplanet).
+   Si el material no tiene foto, o la imagen no carga, se muestra el icono de la subcategoría. */
+const FOTO_BASE = 'https://api.autoplanet.cl/medias/';
+function fotoCaja(material, clase, fallbackHtml){
+  const r = D.fotos && D.fotos[material];
+  const img = r ? `<img class="foto-img" src="${esc(FOTO_BASE + r)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('sin-foto')">` : '';
+  return `<div class="foto-caja ${clase}${r?'':' sin-foto'}">${img}<span class="foto-fb">${fallbackHtml}</span></div>`;
+}
 function filaTablaHtml(f, mostrarSubcat, mostrarTienda, i){
   const agotado = f[ST] <= 0;
   const precio = f[VR]===null
     ? `<span class="precio-remate pendiente">Precio pendiente</span>`
     : `${f[PN]?`<span class="precio-normal">${clp(f[PN])}</span>`:''}<span class="precio-remate">${clp(f[VR])}</span>`;
   const campos = contenidoDetalle(f);
-  const colspan = 8;
+  const colspan = 9;
   const clasePar = (i%2===0) ? ' fila-par' : '';
   return `<tr class="fila-prod${clasePar}">
+    <td class="foto">${fotoCaja(D.materiales[f[M]], 'foto-tabla', iconoHtmlParaSubcategoria(D.subcats[f[SC]]))}</td>
     <td class="cod">${esc(D.materiales[f[M]])}</td>
     <td class="desc">${esc(D.textos[f[X]])}</td>
     <td class="marca">${esc(D.marcas[f[MA]])}</td>
@@ -1410,6 +1437,7 @@ function tarjetaProdHtml(f, i, mostrarTienda){
     : `<div class="tp-stock">Stock disponible: <b>${num(f[ST])} ${f[ST]===1?'unidad':'unidades'}</b></div>`;
   return `<div class="tarjeta-prod">
     <div class="tp-cabeza">
+      ${fotoCaja(D.materiales[f[M]], 'foto-tarjeta', iconoHtmlParaSubcategoria(D.subcats[f[SC]]))}
       <div class="tp-info">
         <div class="tp-titulo">${esc(D.textos[f[X]])}</div>
         <div class="tp-cod">${esc(D.materiales[f[M]])} · ${esc(D.marcas[f[MA]])}</div>
@@ -1454,7 +1482,7 @@ function pintarResultados(filas){
   const trozo = filas.slice(desde, desde+PORPAGINA);
 
   $('cuerpo-tabla').innerHTML = trozo.map((f,i)=>filaTablaHtml(f, mostrarSubcat, mostrarTienda, desde+i)).join('') ||
-    `<tr><td colspan="8" class="vacio-tabla">Sin productos para los filtros aplicados</td></tr>`;
+    `<tr><td colspan="9" class="vacio-tabla">Sin productos para los filtros aplicados</td></tr>`;
   $('cuerpo-tarjetas').innerHTML = trozo.length
     ? trozo.map((f,i)=>tarjetaProdHtml(f, desde+i, mostrarTienda)).join('')
     : `<div class="vacio-tarjetas">Sin productos para los filtros aplicados</div>`;
@@ -1859,7 +1887,7 @@ function abrirPanelDestacado(d){
   const fondo = $('panelFondo');
   fondo.innerHTML = `<div class="panel-detalle" role="dialog" aria-modal="true" aria-label="Detalle de ${esc(d.texto)}">
     <button class="panel-cerrar" id="panelCerrarBtn" type="button" aria-label="Cerrar">✕</button>
-    <div class="panel-icono">${icono}</div>
+    ${fotoCaja(d.material, 'panel-icono', icono)}
     <h3>${esc(d.texto)}</h3>
     <div class="cod">${esc(d.material)} · ${esc(d.marca)}</div>
     <div class="panel-precios">
@@ -2207,7 +2235,7 @@ function lineaSeleccionHtml(linea){
 
   return `<div class="ms-linea" data-id="${esc(linea.id)}">
     <div class="ms-linea-top">
-      <div class="ms-linea-icono">${iconoHtmlParaSubcategoria(linea.subcategoria)}</div>
+      <div class="ms-linea-icono">${fotoCaja(linea.material, 'foto-linea', iconoHtmlParaSubcategoria(linea.subcategoria))}</div>
       <div class="ms-linea-info">
         <div class="ms-linea-nombre">${esc(linea.texto)}</div>
         <div class="ms-linea-cod">${esc(linea.material)} · ${esc(linea.marca)}</div>

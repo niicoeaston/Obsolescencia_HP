@@ -276,8 +276,23 @@ def main() -> int:
     else:
         print("\nSin advertencias.")
 
+    # --- Fotos de Autoplanet (material -> ruta; las saca actualizar_fotos.py) ---
+    # Solo se guardan las rutas de los materiales que estan en el portal y tienen
+    # foto; el navegador carga la imagen directo desde Autoplanet.
+    archivo_fotos = RAIZ_PORTAL / "fotos_autoplanet.json"
+    fotos_cache = json.loads(archivo_fotos.read_text(encoding="utf-8")) if archivo_fotos.exists() else {}
+    fotos = {m: fotos_cache[m] for m in d_mat.lista if fotos_cache.get(m)}
+    sin_consultar = sum(1 for m in d_mat.lista if m not in fotos_cache)
+    print(f"\n  Fotos: {len(fotos):,} de {len(d_mat.lista):,} materiales con foto"
+          + (f" ({sin_consultar} sin consultar: correr actualizar_fotos.py)" if sin_consultar else ""))
+    if sin_consultar:
+        advertencias_generales.append(
+            f"{sin_consultar} materiales sin consultar en fotos_autoplanet.json (correr actualizar_fotos.py)."
+        )
+
     marca_tiempo = resultado.archivo.stat().st_mtime
     payload = {
+        "fotos": fotos,
         "zonas": d_zona.lista,
         "tiendas": d_tienda.lista,
         "materiales": d_mat.lista,
