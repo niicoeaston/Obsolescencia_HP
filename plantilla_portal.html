@@ -389,10 +389,16 @@ td.precio{text-align:right;white-space:nowrap}
 .foto-caja.sin-foto{background:var(--zebra)}
 .foto-caja.sin-foto .foto-img{display:none}
 .foto-caja.sin-foto .foto-fb{display:flex}
-.foto-tabla{width:58px;height:58px}
-.foto-tarjeta{width:60px;height:60px}
+.foto-detalle{width:150px;height:150px;border-radius:14px}
+.foto-detalle-movil{width:100%;height:190px;margin-bottom:10px}
+.detalle-flex{display:flex;align-items:flex-start;gap:22px}
+.detalle-flex .detalle-grid{flex:1;min-width:0}
+.foto-caja:not(.sin-foto){cursor:zoom-in}
+#fotoGrande{position:fixed;inset:0;z-index:400;background:rgba(20,17,16,.92);display:flex;align-items:center;justify-content:center;padding:18px;cursor:zoom-out}
+#fotoGrande[hidden]{display:none}
+#fotoGrande img{max-width:96vw;max-height:94vh;width:auto;height:auto;object-fit:contain;background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.fg-cerrar{position:absolute;top:14px;right:14px;width:42px;height:42px;border-radius:50%;border:0;background:#fff;color:var(--tinta);font-size:18px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .foto-linea{width:100%;height:100%}
-th.col-foto,td.foto{width:1%;padding-right:0}
 .foto-caja.panel-icono:not(.sin-foto){height:230px;border-radius:14px}
 .foto-caja.panel-icono.sin-foto{background:transparent;border:0}
 .foto-caja.panel-icono .foto-fb svg,.foto-caja.panel-icono .foto-fb img{width:auto;height:auto;max-width:70%;max-height:100%}
@@ -1151,7 +1157,6 @@ footer{border-top:0}
         <table>
           <thead>
             <tr>
-              <th class="col-foto"></th>
               <th>Material</th>
               <th>Texto breve del material</th>
               <th class="col-marca">Marca</th>
@@ -1385,21 +1390,48 @@ function tiendaCorta(f){
 /* Foto del producto: la ruta de cada material viene en D.fotos (la saca actualizar_fotos.py de la API de Autoplanet).
    Si el material no tiene foto, o la imagen no carga, se muestra el icono de la subcategoría. */
 const FOTO_BASE = 'https://api.autoplanet.cl/medias/';
+/* D.fotos[material] = "ruta chica|ruta grande" (la grande es opcional): la chica se ve en la ficha y la grande al ampliar. */
 function fotoCaja(material, clase, fallbackHtml){
   const r = D.fotos && D.fotos[material];
-  const img = r ? `<img class="foto-img" src="${esc(FOTO_BASE + r)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('sin-foto')">` : '';
-  return `<div class="foto-caja ${clase}${r?'':' sin-foto'}">${img}<span class="foto-fb">${fallbackHtml}</span></div>`;
+  let img = '';
+  if (r){
+    const [chica, grande] = r.split('|');
+    img = `<img class="foto-img" src="${esc(FOTO_BASE + chica)}" data-grande="${esc(FOTO_BASE + (grande || chica))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('sin-foto')">`;
+  }
+  return `<div class="foto-caja ${clase}${r?'':' sin-foto'}" ${r?'title="Clic para ampliar"':''}>${img}<span class="foto-fb">${fallbackHtml}</span></div>`;
 }
+/* Foto a pantalla completa: clic en cualquier foto de producto; se cierra con clic, ✕ o Esc. */
+(function(){
+  const fondo = document.createElement('div');
+  fondo.id = 'fotoGrande'; fondo.hidden = true;
+  fondo.innerHTML = '<button type="button" class="fg-cerrar" aria-label="Cerrar">✕</button><img alt="">';
+  document.body.appendChild(fondo);
+  const im = fondo.querySelector('img');
+  const cerrar = () => { fondo.hidden = true; im.removeAttribute('src'); };
+  document.addEventListener('click', e => {
+    const caja = e.target.closest && e.target.closest('.foto-caja');
+    if (!caja || caja.classList.contains('sin-foto')) return;
+    const chico = caja.querySelector('.foto-img');
+    if (!chico) return;
+    im.onerror = () => { if (im.src !== chico.src) im.src = chico.src; };
+    im.src = chico.dataset.grande || chico.src;
+    fondo.hidden = false;
+    e.stopPropagation();
+  });
+  fondo.addEventListener('click', cerrar);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !fondo.hidden){ e.stopPropagation(); cerrar(); }
+  }, true);
+})();
 function filaTablaHtml(f, mostrarSubcat, mostrarTienda, i){
   const agotado = f[ST] <= 0;
   const precio = f[VR]===null
     ? `<span class="precio-remate pendiente">Precio pendiente</span>`
     : `${f[PN]?`<span class="precio-normal">${clp(f[PN])}</span>`:''}<span class="precio-remate">${clp(f[VR])}</span>`;
   const campos = contenidoDetalle(f);
-  const colspan = 9;
+  const colspan = 8;
   const clasePar = (i%2===0) ? ' fila-par' : '';
   return `<tr class="fila-prod${clasePar}">
-    <td class="foto">${fotoCaja(D.materiales[f[M]], 'foto-tabla', iconoHtmlParaSubcategoria(D.subcats[f[SC]]))}</td>
     <td class="cod">${esc(D.materiales[f[M]])}</td>
     <td class="desc">${esc(D.textos[f[X]])}</td>
     <td class="marca">${esc(D.marcas[f[MA]])}</td>
@@ -1418,8 +1450,11 @@ function filaTablaHtml(f, mostrarSubcat, mostrarTienda, i){
   </tr>
   <tr class="fila-detalle${clasePar}" id="fila-det-${i}" hidden>
     <td colspan="${colspan}">
-      <div class="detalle-wrap"><div class="detalle-grid">
-        ${campos.map(([l,v])=>`<div><span class="detalle-label">${esc(l)}</span><span class="detalle-valor">${v}</span></div>`).join('')}
+      <div class="detalle-wrap"><div class="detalle-flex">
+        ${fotoCaja(D.materiales[f[M]], 'foto-detalle', iconoHtmlParaSubcategoria(D.subcats[f[SC]]))}
+        <div class="detalle-grid">
+          ${campos.map(([l,v])=>`<div><span class="detalle-label">${esc(l)}</span><span class="detalle-valor">${v}</span></div>`).join('')}
+        </div>
       </div></div>
     </td>
   </tr>`;
@@ -1437,7 +1472,6 @@ function tarjetaProdHtml(f, i, mostrarTienda){
     : `<div class="tp-stock">Stock disponible: <b>${num(f[ST])} ${f[ST]===1?'unidad':'unidades'}</b></div>`;
   return `<div class="tarjeta-prod">
     <div class="tp-cabeza">
-      ${fotoCaja(D.materiales[f[M]], 'foto-tarjeta', iconoHtmlParaSubcategoria(D.subcats[f[SC]]))}
       <div class="tp-info">
         <div class="tp-titulo">${esc(D.textos[f[X]])}</div>
         <div class="tp-cod">${esc(D.materiales[f[M]])} · ${esc(D.marcas[f[MA]])}</div>
@@ -1448,6 +1482,7 @@ function tarjetaProdHtml(f, i, mostrarTienda){
     </div>
     <button class="tp-detalle-btn" data-i="${i}" type="button" aria-expanded="false">Ver detalle ›</button>
     <div class="tp-detalle" id="det-${i}">
+      ${fotoCaja(D.materiales[f[M]], 'foto-detalle foto-detalle-movil', iconoHtmlParaSubcategoria(D.subcats[f[SC]]))}
       ${campos.map(([l,v])=>`<div><b>${esc(l)}:</b> ${v}</div>`).join('')}
     </div>
     <div class="tp-precio">
@@ -1482,7 +1517,7 @@ function pintarResultados(filas){
   const trozo = filas.slice(desde, desde+PORPAGINA);
 
   $('cuerpo-tabla').innerHTML = trozo.map((f,i)=>filaTablaHtml(f, mostrarSubcat, mostrarTienda, desde+i)).join('') ||
-    `<tr><td colspan="9" class="vacio-tabla">Sin productos para los filtros aplicados</td></tr>`;
+    `<tr><td colspan="8" class="vacio-tabla">Sin productos para los filtros aplicados</td></tr>`;
   $('cuerpo-tarjetas').innerHTML = trozo.length
     ? trozo.map((f,i)=>tarjetaProdHtml(f, desde+i, mostrarTienda)).join('')
     : `<div class="vacio-tarjetas">Sin productos para los filtros aplicados</div>`;

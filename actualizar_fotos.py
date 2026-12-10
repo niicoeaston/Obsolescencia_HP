@@ -9,6 +9,7 @@ solo se guarda la ruta (la API publica de producto la entrega por codigo SAP).
 Es incremental: solo consulta los materiales que aun no estan en el archivo.
     python actualizar_fotos.py              # materiales nuevos
     python actualizar_fotos.py --reintentar # ademas, los que no tenian foto
+    python actualizar_fotos.py --regenerar  # vuelve a consultar todos
 Despues hay que regenerar el portal:  python generar_portal.py
 """
 from __future__ import annotations
@@ -29,7 +30,7 @@ from src.services import cargador_excel as datos  # noqa: E402
 CACHE = RAIZ_PORTAL / "fotos_autoplanet.json"
 API = "https://api.autoplanet.cl/webapi/product/getProductDetail?productCode={}"
 PREFIJO = "/medias/"     # se quita al guardar: el portal lo vuelve a poner
-FORMATO = "product"                                # imagen de ~300 px
+FORMATO = "product"                                # imagen de ~300 px; la grande es «superZoom»
 
 
 def buscar_ruta(material: str):
@@ -42,11 +43,17 @@ def buscar_ruta(material: str):
             if not d.get("isValid") and d.get("statusCode") not in (200, None):
                 return ""
             imgs = (d.get("data") or {}).get("images") or []
-            for im in imgs:
-                if im.get("imageType") == "PRIMARY" and im.get("format") == FORMATO and im.get("url"):
-                    u = im["url"]
-                    return u[len(PREFIJO):] if u.startswith(PREFIJO) else u
-            return ""
+            def ruta(tipo, formato):
+                for im in imgs:
+                    if im.get("imageType") == tipo and im.get("format") == formato and im.get("url"):
+                        u = im["url"]
+                        return u[len(PREFIJO):] if u.startswith(PREFIJO) else u
+                return ""
+            chica = ruta("PRIMARY", FORMATO)
+            if not chica:
+                return ""
+            grande = ruta("GALLERY", "superZoom")      # para ampliar a pantalla completa
+            return chica + ("|" + grande if grande and grande != chica else "")
         except urllib.error.HTTPError as e:
             if e.code in (400, 404, 412):     # 412 = el codigo no existe en Autoplanet
                 return ""
@@ -58,9 +65,10 @@ def buscar_ruta(material: str):
 
 def main() -> int:
     reintentar = "--reintentar" in sys.argv
+    regenerar = "--regenerar" in sys.argv         # vuelve a consultar TODOS (p. ej. si cambia el formato guardado)
     materiales = sorted({str(m).strip() for m in datos.cargar().df["material"]})
     cache = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
-    pendientes = [m for m in materiales if m not in cache or (reintentar and cache[m] == "")]
+    pendientes = [m for m in materiales if regenerar or m not in cache or (reintentar and cache[m] == "")]
     print(f"{len(materiales):,} materiales en el portal; {len(pendientes):,} por consultar "
           f"({len(materiales) - len(pendientes):,} ya estaban).")
 
